@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Traductor en vivo</string>
+    <string name="title_phone">Móvil</string>
+    <string name="title_headset">Auriculares</string>
+    <string name="listen_phone">Habla el móvil</string>
+    <string name="listen_headset">Hablan los auriculares</string>
+    <string name="stop">Parar</string>
+    <string name="prepare">Preparar idiomas</string>
+</resources>

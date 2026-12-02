@@ -1,0 +1,213 @@
+package es.traductorenvivo.app
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.os.Bundle
+import android.speech.ModelDownloadListener
+import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+
+/**
+ * Escucha continua de un lado con el reconocedor en el dispositivo (sin conexión), alimentado con el audio de
+ * [MicStream]. Usa una sesión segmentada: cada frase llega por [onText] y la sesión sigue hasta que se para. Si el
+ * reconocedor cierra la sesión (silencio largo, error recuperable, o no admite sesiones segmentadas y devuelve un
+ * resultado normal), se vuelve a abrir sola mientras siga activa.
+ *
+ * Todo se llama desde el hilo principal (lo exige [SpeechRecognizer]).
+ */
+class Listener(
+    private val context: Context,
+    private val onText: (String) -> Unit,
+    private val onPartial: (String) -> Unit,
+    private val log: (String) -> Unit,
+    private val onStopped: () -> Unit,
+) {
+    private var errorsInARow = 0
+    private var recognizer: SpeechRecognizer? = null
+    private var mic: MicStream? = null
+    private var lang: Lang? = null
+    private var device: AudioDeviceInfo? = null
+    private var fromHeadset = false
+    private var active = false
+
+    var muted: Boolean
+        get() = mic?.muted ?: false
+        set(value) { mic?.muted = value }
+
+    fun start(lang: Lang, device: AudioDeviceInfo?, fromHeadset: Boolean) {
+        stop()
+        this.lang = lang
+        this.device = device
+        this.fromHeadset = fromHeadset
+        errorsInARow = 0
+        active = true
+        openSession()
+    }
+
+    fun stop() {
+        active = false
+        closeSession()
+    }
+
+    private fun openSession() {
+        val lang = lang ?: return
+        val rec = recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
+            it.setRecognitionListener(callbacks)
+            recognizer = it
+        }
+        val m = MicStream(device, fromHeadset)
+        val routed = m.start()
+        mic = m
+        log("Escuchando ${lang.label} por ${routed?.productName ?: "?"} (tipo ${routed?.type ?: "?"})")
+        rec.startListening(intentFor(lang).apply {
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, m.readSide)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, MicStream.SAMPLE_RATE)
+            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        })
+    }
+
+    private fun closeSession() {
+        recognizer?.run {
+            cancel()
+            destroy()
+        }
+        recognizer = null
+        mic?.stop()
+        mic = null
+    }
+
+    private fun reopen() {
+        val wasMuted = muted
+        closeSession()
+        if (active) {
+            openSession()
+            muted = wasMuted
+        }
+    }
+
+    private fun deliver(text: String) {
+        if (text.isEmpty()) return
+        errorsInARow = 0
+        onText(text)
+    }
+
+    private fun firstResult(b: Bundle?) =
+        b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+
+    private val callbacks = object : RecognitionListener {
+        override fun onSegmentResults(segmentResults: Bundle) {
+            deliver(firstResult(segmentResults))
+        }
+
+        override fun onEndOfSegmentedSession() = reopen()
+
+        override fun onResults(results: Bundle?) {
+            deliver(firstResult(results))
+            reopen()
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            firstResult(partialResults).takeIf { it.isNotEmpty() }?.let(onPartial)
+        }
+
+        override fun onError(error: Int) {
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> reopen()
+                else -> {
+                    log("Error del reconocedor: ${errorName(error)}")
+                    // Evita un bucle de reaperturas si el error se repite sin que llegue ninguna frase
+                    errorsInARow++
+                    if (errorsInARow >= 5 ||
+                        error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                        error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                        error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                    ) {
+                        log("Escucha parada")
+                        stop()
+                        onStopped()
+                    } else reopen()
+                }
+            }
+        }
+
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    companion object {
+        fun intentFor(lang: Lang) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.tag)
+        }
+
+        /**
+         * Comprueba que el idioma está instalado en el reconocedor del dispositivo y, si no, pide al sistema que lo
+         * descargue. [done] recibe un texto con el resultado (hilo principal).
+         */
+        fun ensureModel(context: Context, lang: Lang, done: (String) -> Unit) {
+            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                done("Este móvil no tiene reconocimiento de voz en el dispositivo")
+                return
+            }
+            val rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            val intent = intentFor(lang)
+            rec.checkRecognitionSupport(intent, context.mainExecutor, object : RecognitionSupportCallback {
+                override fun onSupportResult(support: RecognitionSupport) {
+                    when {
+                        support.installedOnDeviceLanguages.any { it.equals(lang.tag, true) } -> {
+                            done("Voz ${lang.label}: instalada")
+                            rec.destroy()
+                        }
+                        support.supportedOnDeviceLanguages.any { it.equals(lang.tag, true) } ||
+                            support.pendingOnDeviceLanguages.any { it.equals(lang.tag, true) } -> {
+                            done("Voz ${lang.label}: descargando…")
+                            rec.triggerModelDownload(intent, context.mainExecutor, object : ModelDownloadListener {
+                                override fun onProgress(completedPercent: Int) {}
+                                override fun onSuccess() { done("Voz ${lang.label}: instalada"); rec.destroy() }
+                                override fun onScheduled() { done("Voz ${lang.label}: descarga programada por el sistema"); rec.destroy() }
+                                override fun onError(error: Int) { done("Voz ${lang.label}: error al descargar (${errorName(error)})"); rec.destroy() }
+                            })
+                        }
+                        else -> {
+                            done("Voz ${lang.label}: el reconocedor del dispositivo no admite ${lang.tag}")
+                            rec.destroy()
+                        }
+                    }
+                }
+
+                override fun onError(error: Int) {
+                    done("Voz ${lang.label}: no se pudo comprobar (${errorName(error)})")
+                    rec.destroy()
+                }
+            })
+        }
+
+        fun errorName(code: Int) = when (code) {
+            SpeechRecognizer.ERROR_AUDIO -> "audio"
+            SpeechRecognizer.ERROR_CLIENT -> "cliente"
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "sin permiso de micrófono"
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "red"
+            SpeechRecognizer.ERROR_NO_MATCH -> "sin coincidencias"
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ocupado"
+            SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "servicio"
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "silencio"
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "idioma no admitido"
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "idioma no instalado"
+            SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT -> "no se puede comprobar"
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "demasiadas peticiones"
+            else -> "código $code"
+        }
+    }
+}
