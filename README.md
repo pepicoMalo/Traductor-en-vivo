@@ -21,12 +21,14 @@ Idiomas por ahora: inglés y español.
 
 Sin auriculares LE Audio funciona en modo prueba, solo con el micro y el altavoz del móvil.
 
-El registro de la pantalla muestra por qué micrófono se escucha y por qué salida suena cada frase.
+El registro de la pantalla muestra por qué micrófono se escucha y por qué salida suena cada frase. Si la app se cierra
+por un fallo, al volver a abrirla el registro enseña la traza.
 
 ## Cómo funciona
 
-- `Listener.kt`: reconocedor de voz **en el dispositivo** (`SpeechRecognizer.createOnDeviceSpeechRecognizer`) en una
-  sesión segmentada; el audio no lo coge él, se lo pasa `MicStream.kt` por `EXTRA_AUDIO_SOURCE` desde el micrófono
+- `Listener.kt`: reconocedor de voz **en el dispositivo** (`SpeechRecognizer.createOnDeviceSpeechRecognizer`) o, si el
+  sistema no lo ofrece, el reconocedor por defecto con `EXTRA_PREFER_OFFLINE` (sin conexión si el idioma está
+  descargado); el registro dice cuál usa. Trabaja en una sesión segmentada; el audio no lo coge él, se lo pasa `MicStream.kt` por `EXTRA_AUDIO_SOURCE` desde el micrófono
   elegido. Si la sesión se cierra (silencio, error recuperable), se vuelve a abrir sola; tras 5 errores seguidos se para.
 - `Translators.kt`: traducción con Google ML Kit (modelos locales).
 - `Speaker.kt`: TextToSpeech sintetiza a un fichero y un `MediaPlayer` lo reproduce en el dispositivo elegido (TTS no

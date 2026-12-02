@@ -11,6 +11,17 @@
         android:name="android.hardware.microphone"
         android:required="true" />
 
+    <!-- Desde Android 11 la app solo ve los servicios que declara aquí: sin esto no encuentra el reconocedor de voz ni
+         el motor de voz sintética -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@android:drawable/ic_btn_speak_now"

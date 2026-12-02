@@ -56,9 +56,15 @@ class Listener(
 
     private fun openSession() {
         val lang = lang ?: return
-        val rec = recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
+        val rec = recognizer ?: createRecognizer(context)?.also {
             it.setRecognitionListener(callbacks)
             recognizer = it
+        }
+        if (rec == null) {
+            log("No hay ningún reconocedor de voz disponible")
+            active = false
+            onStopped()
+            return
         }
         val m = MicStream(device, fromHeadset)
         val routed = m.start()
@@ -87,9 +93,14 @@ class Listener(
     private fun reopen() {
         val wasMuted = muted
         closeSession()
-        if (active) {
+        if (!active) return
+        try {
             openSession()
             muted = wasMuted
+        } catch (e: Exception) {
+            log("No se pudo seguir escuchando: $e")
+            stop()
+            onStopped()
         }
     }
 
@@ -150,6 +161,25 @@ class Listener(
         fun intentFor(lang: Lang) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.tag)
+            // Para el reconocedor normal: usa el modelo local si el idioma está descargado
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+
+        /**
+         * Reconocedor en el dispositivo si el sistema lo ofrece; si no, el reconocedor por defecto (en Pixel, el de
+         * Google), que funciona sin conexión con [RecognizerIntent.EXTRA_PREFER_OFFLINE] y el idioma descargado.
+         */
+        fun createRecognizer(context: Context): SpeechRecognizer? = when {
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            SpeechRecognizer.isRecognitionAvailable(context) -> SpeechRecognizer.createSpeechRecognizer(context)
+            else -> null
+        }
+
+        fun describeRecognizer(context: Context) = when {
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context) -> "Reconocedor: en el dispositivo"
+            SpeechRecognizer.isRecognitionAvailable(context) -> "Reconocedor: el del sistema, en modo sin conexión"
+            else -> "Reconocedor: ninguno disponible"
         }
 
         /**
@@ -157,11 +187,11 @@ class Listener(
          * descargue. [done] recibe un texto con el resultado (hilo principal).
          */
         fun ensureModel(context: Context, lang: Lang, done: (String) -> Unit) {
-            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-                done("Este móvil no tiene reconocimiento de voz en el dispositivo")
+            val rec = createRecognizer(context)
+            if (rec == null) {
+                done("Este móvil no tiene ningún reconocedor de voz")
                 return
             }
-            val rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             val intent = intentFor(lang)
             rec.checkRecognitionSupport(intent, context.mainExecutor, object : RecognitionSupportCallback {
                 override fun onSupportResult(support: RecognitionSupport) {
@@ -188,7 +218,10 @@ class Listener(
                 }
 
                 override fun onError(error: Int) {
-                    done("Voz ${lang.label}: no se pudo comprobar (${errorName(error)})")
+                    done(
+                        "Voz ${lang.label}: no se pudo comprobar (${errorName(error)}). Si al hablar no reconoce " +
+                            "nada sin conexión, descarga el idioma en los ajustes de reconocimiento de voz del sistema"
+                    )
                     rec.destroy()
                 }
             })

@@ -74,8 +74,27 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnPrepare).setOnClickListener { prepare() }
 
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT), 1)
+        showLastCrash()
+        log(Listener.describeRecognizer(this))
         log(routes.describe())
         setTurn(null)
+    }
+
+    /**
+     * Si la app se cerró por un fallo, guarda la traza y la enseña en el registro al volver a abrirla (así se puede
+     * diagnosticar sin conectar el móvil al PC).
+     */
+    private fun showLastCrash() {
+        val file = java.io.File(filesDir, CRASH_FILE)
+        if (file.exists()) {
+            log("La última vez la app se cerró por este fallo:\n" + file.readText().lines().take(15).joinToString("\n"))
+            file.delete()
+        }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching { file.writeText(e.stackTraceToString()) }
+            previous?.uncaughtException(thread, e)
+        }
     }
 
     override fun onDestroy() {
@@ -123,15 +142,20 @@ class MainActivity : Activity() {
             log(routes.describe())
         }
         speaker.stop()
-        when (side) {
-            Side.PHONE -> listener.start(phoneLang, routes.phoneMic, fromHeadset = false)
-            Side.HEADSET -> listener.start(
-                headsetLang,
-                if (withHeadset) routes.headsetMic else routes.phoneMic,
-                fromHeadset = withHeadset,
-            )
-        }
         setTurn(side)
+        try {
+            when (side) {
+                Side.PHONE -> listener.start(phoneLang, routes.phoneMic, fromHeadset = false)
+                Side.HEADSET -> listener.start(
+                    headsetLang,
+                    if (withHeadset) routes.headsetMic else routes.phoneMic,
+                    fromHeadset = withHeadset,
+                )
+            }
+        } catch (e: Exception) {
+            log("No se pudo empezar a escuchar: $e")
+            stopAll()
+        }
     }
 
     private fun stopAll() {
@@ -184,5 +208,6 @@ class MainActivity : Activity() {
     companion object {
         private const val PREF_PHONE = "lang_phone"
         private const val PREF_HEADSET = "lang_headset"
+        private const val CRASH_FILE = "ultimo_fallo.txt"
     }
 }
