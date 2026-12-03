@@ -18,10 +18,11 @@ class Translators {
         )
     }
 
-    fun prepare(from: Lang, to: Lang, done: (String) -> Unit) {
+    /** [done] recibe el texto para el registro y si el modelo quedó listo. */
+    fun prepare(from: Lang, to: Lang, done: (String, Boolean) -> Unit) {
         client(from, to).downloadModelIfNeeded(DownloadConditions.Builder().build())
-            .addOnSuccessListener { done("Traducción ${from.label} → ${to.label}: lista") }
-            .addOnFailureListener { done("Traducción ${from.label} → ${to.label}: error (${it.message})") }
+            .addOnSuccessListener { done("Traducción ${from.label} → ${to.label}: lista", true) }
+            .addOnFailureListener { done("Traducción ${from.label} → ${to.label}: error (${it.message})", false) }
     }
 
     fun translate(text: String, from: Lang, to: Lang, done: (String?) -> Unit) {

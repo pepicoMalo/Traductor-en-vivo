@@ -6,25 +6,46 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- Parte superior: el idioma que escucha y habla el movil -->
-    <TextView
-        android:layout_width="wrap_content"
+    <!-- Apartado del móvil: su idioma y su botón juntos, para que quede claro a quién afecta el selector -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/title_phone"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:background="@drawable/section"
+        android:orientation="vertical"
+        android:padding="12dp">
 
-    <Spinner
-        android:id="@+id/spinnerPhone"
-        android:layout_width="match_parent"
-        android:layout_height="56dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/title_phone"
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
-    <Button
-        android:id="@+id/btnPhone"
-        android:layout_width="match_parent"
-        android:layout_height="72dp"
-        android:text="@string/listen_phone"
-        android:textSize="18sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/lang_phone"
+                android:textSize="16sp" />
+
+            <Spinner
+                android:id="@+id/spinnerPhone"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnPhone"
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:textSize="18sp" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/status"
@@ -52,6 +73,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
         android:orientation="horizontal">
 
         <Button
@@ -69,24 +91,44 @@
             android:text="@string/stop" />
     </LinearLayout>
 
-    <!-- Parte inferior: el idioma que habla y escucha quien lleva los auriculares -->
-    <Button
-        android:id="@+id/btnHeadset"
+    <!-- Apartado de los auriculares: mismo orden que el del móvil -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="72dp"
-        android:layout_marginTop="12dp"
-        android:text="@string/listen_headset"
-        android:textSize="18sp" />
-
-    <Spinner
-        android:id="@+id/spinnerHeadset"
-        android:layout_width="match_parent"
-        android:layout_height="56dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/title_headset"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:background="@drawable/section"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/title_headset"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/lang_headset"
+                android:textSize="16sp" />
+
+            <Spinner
+                android:id="@+id/spinnerHeadset"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnHeadset"
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:textSize="18sp" />
+    </LinearLayout>
 </LinearLayout>

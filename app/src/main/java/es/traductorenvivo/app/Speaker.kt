@@ -57,12 +57,12 @@ class Speaker(
         if (!busy) next()
     }
 
-    /** Comprueba que hay una voz del idioma que funciona sin conexión. */
-    fun checkVoice(lang: Lang): String {
-        if (!ready) return "Voz sintética ${lang.label}: aún iniciándose"
+    /** Comprueba que hay una voz del idioma que funciona sin conexión: texto para el registro y si la hay. */
+    fun checkVoice(lang: Lang): Pair<String, Boolean> {
+        if (!ready) return "Voz sintética ${lang.label}: aún iniciándose" to false
         val v = offlineVoice(lang)
-        return if (v != null) "Voz sintética ${lang.label}: ${v.name}"
-        else "Voz sintética ${lang.label}: no hay voz sin conexión; instálala en Ajustes > Sistema > Idiomas > Salida de texto a voz"
+        return if (v != null) "Voz sintética ${lang.label}: ${v.name}" to true
+        else "Voz sintética ${lang.label}: no hay voz sin conexión; instálala en Ajustes > Sistema > Idiomas > Salida de texto a voz" to false
     }
 
     private fun offlineVoice(lang: Lang): Voice? = tts.voices.orEmpty()

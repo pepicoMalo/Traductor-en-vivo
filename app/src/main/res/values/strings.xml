@@ -3,8 +3,10 @@
     <string name="app_name">Traductor en vivo</string>
     <string name="title_phone">Móvil</string>
     <string name="title_headset">Auriculares</string>
-    <string name="listen_phone">Habla el móvil</string>
-    <string name="listen_headset">Hablan los auriculares</string>
+    <string name="lang_phone">Idioma del móvil:</string>
+    <string name="lang_headset">Idioma de los auriculares:</string>
+    <string name="listen_phone">Habla el móvil (%1$s)</string>
+    <string name="listen_headset">Hablan los auriculares (%1$s)</string>
     <string name="stop">Parar</string>
     <string name="prepare">Preparar idiomas</string>
 </resources>

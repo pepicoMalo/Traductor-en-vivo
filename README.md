@@ -14,9 +14,11 @@ Idiomas por ahora: inglés y español.
 
 1. La primera vez, **con conexión**, pulsa **Preparar idiomas**: baja los modelos de traducción (~30 MB por idioma) y
    pide al sistema el paquete de reconocimiento de voz de cada idioma. También dice si hay voz sintética sin conexión;
-   si no la hay, se instala en Ajustes > Sistema > Idiomas > Salida de texto a voz.
+   si no la hay, se instala en Ajustes > Sistema > Idiomas > Salida de texto a voz. Cuando los dos idiomas elegidos
+   quedan listos, el botón desaparece; vuelve si se elige un idioma sin preparar o si falla una traducción.
 2. Conecta los auriculares LE Audio.
-3. Toca **Habla el móvil** o **Hablan los auriculares**. El turno se mantiene frase tras frase hasta tocar el otro botón o
+3. Cada apartado (Móvil y Auriculares) tiene su selector de idioma y su botón, que dice el idioma que escucha. Toca
+   **Habla el móvil (…)** o **Hablan los auriculares (…)**. El turno se mantiene frase tras frase hasta tocar el otro botón o
    **Parar**. Mientras suena la traducción, el micrófono se silencia (para que no se escuche a sí mismo).
 
 Sin auriculares LE Audio funciona en modo prueba, solo con el micro y el altavoz del móvil.

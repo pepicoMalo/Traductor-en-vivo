@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var spinnerHeadset: Spinner
     private lateinit var btnPhone: Button
     private lateinit var btnHeadset: Button
+    private lateinit var btnPrepare: Button
     private lateinit var status: TextView
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
         spinnerHeadset = findViewById(R.id.spinnerHeadset)
         btnPhone = findViewById(R.id.btnPhone)
         btnHeadset = findViewById(R.id.btnHeadset)
+        btnPrepare = findViewById(R.id.btnPrepare)
         status = findViewById(R.id.status)
         logView = findViewById(R.id.log)
         logScroll = findViewById(R.id.logScroll)
@@ -71,13 +73,14 @@ class MainActivity : Activity() {
         btnPhone.setOnClickListener { startTurn(Side.PHONE) }
         btnHeadset.setOnClickListener { startTurn(Side.HEADSET) }
         findViewById<Button>(R.id.btnStop).setOnClickListener { stopAll() }
-        findViewById<Button>(R.id.btnPrepare).setOnClickListener { prepare() }
+        btnPrepare.setOnClickListener { prepare() }
 
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT), 1)
         showLastCrash()
         log(Listener.describeRecognizer(this))
         log(routes.describe())
         setTurn(null)
+        updateButtons()
     }
 
     /**
@@ -110,6 +113,7 @@ class MainActivity : Activity() {
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 getPreferences(MODE_PRIVATE).edit().putString(key, Lang.entries[position].name).apply()
+                updateButtons()
                 // El turno en marcha usa los idiomas con los que empezó: se para para no mezclarlos
                 if (turn != null) stopAll()
             }
@@ -118,14 +122,45 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Un idioma está preparado cuando tiene reconocimiento de voz instalado, voz sintética sin conexión y modelo de
+     * traducción. Se recuerda entre arranques: con los dos idiomas elegidos preparados, el botón Preparar desaparece.
+     */
+    private fun isPrepared(lang: Lang) = getPreferences(MODE_PRIVATE).getBoolean(PREF_PREPARED + lang.name, false)
+
+    private fun setPrepared(lang: Lang, value: Boolean) =
+        getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_PREPARED + lang.name, value).apply()
+
+    private fun updateButtons() {
+        btnPhone.text = getString(R.string.listen_phone, phoneLang.label)
+        btnHeadset.text = getString(R.string.listen_headset, headsetLang.label)
+        btnPrepare.visibility = if (isPrepared(phoneLang) && isPrepared(headsetLang)) View.GONE else View.VISIBLE
+    }
+
     private fun prepare() {
-        val langs = listOf(phoneLang, headsetLang).distinct()
+        val pairs = listOf(phoneLang to headsetLang, headsetLang to phoneLang).distinct()
+        val langs = pairs.map { it.first }.distinct()
+        // Partes que faltan por confirmar de cada idioma: reconocedor, voz sintética y traducción desde ese idioma
+        val pending = langs.associateWith { mutableSetOf("voz", "tts", "trad") }
+        val failed = mutableSetOf<Lang>()
+
+        fun report(lang: Lang, part: String, message: String, ok: Boolean) {
+            log(message)
+            if (ok) pending.getValue(lang).remove(part) else failed += lang
+            if (pending.getValue(lang).isEmpty() && lang !in failed) {
+                setPrepared(lang, true)
+                updateButtons()
+            }
+        }
+
         log("Preparando idiomas (la primera vez necesita conexión)…")
-        translators.prepare(phoneLang, headsetLang, ::log)
-        translators.prepare(headsetLang, phoneLang, ::log)
+        pairs.forEach { (from, to) ->
+            translators.prepare(from, to) { msg, ok -> report(from, "trad", msg, ok) }
+        }
         langs.forEach { lang ->
-            Listener.ensureModel(this, lang, ::log)
-            log(speaker.checkVoice(lang))
+            Listener.ensureModel(this, lang) { msg, ok -> report(lang, "voz", msg, ok) }
+            val (msg, ok) = speaker.checkVoice(lang)
+            report(lang, "tts", msg, ok)
         }
     }
 
@@ -173,7 +208,9 @@ class MainActivity : Activity() {
         status.text = ""
         translators.translate(text, from, to) { translated ->
             if (translated == null) {
-                log("  ✗ no se pudo traducir (¿has pulsado Preparar idiomas?)")
+                log("  ✗ no se pudo traducir: pulsa Preparar idiomas")
+                setPrepared(from, false)
+                updateButtons()
                 return@translate
             }
             log("  → ${to.label}: $translated")
@@ -209,5 +246,6 @@ class MainActivity : Activity() {
         private const val PREF_PHONE = "lang_phone"
         private const val PREF_HEADSET = "lang_headset"
         private const val CRASH_FILE = "ultimo_fallo.txt"
+        private const val PREF_PREPARED = "prepared_"
     }
 }

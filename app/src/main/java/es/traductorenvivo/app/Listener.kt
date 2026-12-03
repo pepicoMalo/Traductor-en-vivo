@@ -184,12 +184,12 @@ class Listener(
 
         /**
          * Comprueba que el idioma está instalado en el reconocedor del dispositivo y, si no, pide al sistema que lo
-         * descargue. [done] recibe un texto con el resultado (hilo principal).
+         * descargue. [done] recibe el texto para el registro y si el idioma quedó instalado (hilo principal).
          */
-        fun ensureModel(context: Context, lang: Lang, done: (String) -> Unit) {
+        fun ensureModel(context: Context, lang: Lang, done: (String, Boolean) -> Unit) {
             val rec = createRecognizer(context)
             if (rec == null) {
-                done("Este móvil no tiene ningún reconocedor de voz")
+                done("Este móvil no tiene ningún reconocedor de voz", false)
                 return
             }
             val intent = intentFor(lang)
@@ -197,21 +197,21 @@ class Listener(
                 override fun onSupportResult(support: RecognitionSupport) {
                     when {
                         support.installedOnDeviceLanguages.any { it.equals(lang.tag, true) } -> {
-                            done("Voz ${lang.label}: instalada")
+                            done("Voz ${lang.label}: instalada", true)
                             rec.destroy()
                         }
                         support.supportedOnDeviceLanguages.any { it.equals(lang.tag, true) } ||
                             support.pendingOnDeviceLanguages.any { it.equals(lang.tag, true) } -> {
-                            done("Voz ${lang.label}: descargando…")
+                            done("Voz ${lang.label}: descargando…", false)
                             rec.triggerModelDownload(intent, context.mainExecutor, object : ModelDownloadListener {
                                 override fun onProgress(completedPercent: Int) {}
-                                override fun onSuccess() { done("Voz ${lang.label}: instalada"); rec.destroy() }
-                                override fun onScheduled() { done("Voz ${lang.label}: descarga programada por el sistema"); rec.destroy() }
-                                override fun onError(error: Int) { done("Voz ${lang.label}: error al descargar (${errorName(error)})"); rec.destroy() }
+                                override fun onSuccess() { done("Voz ${lang.label}: instalada", true); rec.destroy() }
+                                override fun onScheduled() { done("Voz ${lang.label}: descarga programada por el sistema", false); rec.destroy() }
+                                override fun onError(error: Int) { done("Voz ${lang.label}: error al descargar (${errorName(error)})", false); rec.destroy() }
                             })
                         }
                         else -> {
-                            done("Voz ${lang.label}: el reconocedor del dispositivo no admite ${lang.tag}")
+                            done("Voz ${lang.label}: el reconocedor del dispositivo no admite ${lang.tag}", false)
                             rec.destroy()
                         }
                     }
@@ -220,7 +220,8 @@ class Listener(
                 override fun onError(error: Int) {
                     done(
                         "Voz ${lang.label}: no se pudo comprobar (${errorName(error)}). Si al hablar no reconoce " +
-                            "nada sin conexión, descarga el idioma en los ajustes de reconocimiento de voz del sistema"
+                            "nada sin conexión, descarga el idioma en los ajustes de reconocimiento de voz del sistema",
+                        false,
                     )
                     rec.destroy()
                 }
