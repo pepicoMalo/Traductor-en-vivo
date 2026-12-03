@@ -1,6 +1,8 @@
 package es.traductorenvivo.app
 
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -18,11 +20,15 @@ class Translators {
         )
     }
 
-    /** [done] recibe el texto para el registro y si el modelo quedó listo. */
-    fun prepare(from: Lang, to: Lang, done: (String, Boolean) -> Unit) {
-        client(from, to).downloadModelIfNeeded(DownloadConditions.Builder().build())
-            .addOnSuccessListener { done("Traducción ${from.label} → ${to.label}: lista", true) }
-            .addOnFailureListener { done("Traducción ${from.label} → ${to.label}: error (${it.message})", false) }
+    /**
+     * Baja el modelo de traducción del idioma (cada idioma tiene uno, que sirve para traducir desde y hacia él).
+     * [done] recibe el texto para el registro y si el modelo quedó listo.
+     */
+    fun prepare(lang: Lang, done: (String, Boolean) -> Unit) {
+        RemoteModelManager.getInstance()
+            .download(TranslateRemoteModel.Builder(lang.mlKit).build(), DownloadConditions.Builder().build())
+            .addOnSuccessListener { done("Traducción ${lang.label}: lista", true) }
+            .addOnFailureListener { done("Traducción ${lang.label}: error (${it.message})", false) }
     }
 
     fun translate(text: String, from: Lang, to: Lang, done: (String?) -> Unit) {

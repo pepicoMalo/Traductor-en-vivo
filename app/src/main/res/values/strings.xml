@@ -9,4 +9,7 @@
     <string name="listen_headset">Hablan los auriculares (%1$s)</string>
     <string name="stop">Parar</string>
     <string name="prepare">Preparar idiomas</string>
+    <string name="add_langs">Añadir idiomas</string>
+    <string name="mute">Silenciar</string>
+    <string name="unmute">Activar sonido</string>
 </resources>

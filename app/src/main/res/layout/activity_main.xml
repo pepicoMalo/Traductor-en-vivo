@@ -70,18 +70,50 @@
             android:textSize="14sp" />
     </ScrollView>
 
+    <!-- Con el sonido silenciado sustituye al registro: solo lo reconocido y su traducción, en letra grande -->
+    <ScrollView
+        android:id="@+id/bigScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginVertical="8dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/bigText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textIsSelectable="true"
+            android:textSize="16sp" />
+    </ScrollView>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
         android:orientation="horizontal">
 
+        <!-- Preparar idiomas y Añadir idiomas comparten hueco: solo se ve uno -->
         <Button
             android:id="@+id/btnPrepare"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/prepare" />
+
+        <Button
+            android:id="@+id/btnLangs"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/add_langs" />
+
+        <Button
+            android:id="@+id/btnMute"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/mute" />
 
         <Button
             android:id="@+id/btnStop"
