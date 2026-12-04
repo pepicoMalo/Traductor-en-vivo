@@ -14,14 +14,18 @@ import java.io.File
 /**
  * Voz sintética con salida a un dispositivo concreto. TextToSpeech no deja elegir la salida, así que sintetiza a un
  * fichero y lo reproduce un [MediaPlayer] con `setPreferredDevice` (altavoz del móvil o auriculares).
- * Las frases se encolan y suenan de una en una; [onBusy] avisa al empezar y al terminar la cola.
+ * Las frases se encolan y suenan de una en una; [onBusy] avisa al empezar y al terminar la cola. Si se acumulan
+ * frases (el hablante va más rápido que la voz), la voz acelera para no ir quedándose cada vez más atrás.
+ *
+ * `voiceComm` reproduce como llamada: es lo que va a los auriculares en modo comunicación y lo que el cancelador de
+ * eco del sistema reconoce como eco cuando sale por el altavoz del móvil.
  */
 class Speaker(
     private val context: Context,
     private val onBusy: (Boolean) -> Unit,
     private val log: (String) -> Unit,
 ) {
-    private class Item(val text: String, val lang: Lang, val device: AudioDeviceInfo?, val toHeadset: Boolean)
+    private class Item(val text: String, val lang: Lang, val device: AudioDeviceInfo?, val voiceComm: Boolean)
 
     private val main = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<Item>()
@@ -52,8 +56,8 @@ class Speaker(
 
     private var current: Item? = null
 
-    fun speak(text: String, lang: Lang, device: AudioDeviceInfo?, toHeadset: Boolean) {
-        queue.addLast(Item(text, lang, device, toHeadset))
+    fun speak(text: String, lang: Lang, device: AudioDeviceInfo?, voiceComm: Boolean) {
+        queue.addLast(Item(text, lang, device, voiceComm))
         if (!busy) next()
     }
 
@@ -81,13 +85,15 @@ class Speaker(
         onBusy(true)
         val voice = offlineVoice(item.lang)
         if (voice != null) tts.voice = voice else tts.language = item.lang.locale
+        // Frases que esperan detrás de esta: cada una acelera la voz un 20 %, hasta 1,8 veces
+        tts.setSpeechRate(minOf(1f + 0.2f * queue.size, MAX_RATE))
         val id = "utt${counter++ % 4}"
         tts.synthesizeToFile(item.text, null, File(context.cacheDir, "$id.wav"), id)
     }
 
     private fun play(file: File) {
         val item = current ?: return
-        val usage = if (item.toHeadset) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+        val usage = if (item.voiceComm) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
         val mp = MediaPlayer()
         player = mp
         try {
@@ -127,5 +133,9 @@ class Speaker(
     fun shutdown() {
         stop()
         tts.shutdown()
+    }
+
+    private companion object {
+        const val MAX_RATE = 1.8f
     }
 }

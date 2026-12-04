@@ -24,12 +24,17 @@ class AudioRoutes(private val am: AudioManager) {
     val headsetOut: AudioDeviceInfo? get() = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
 
-    /** Activa el modo comunicación con los auriculares LE Audio. Devuelve false si no hay auriculares LE Audio. */
+    /**
+     * Activa el modo comunicación con los auriculares LE Audio. Sin ellos (modo prueba) lo activa con el altavoz del
+     * móvil, que es lo que hace funcionar el cancelador de eco del sistema. Devuelve si hay auriculares LE Audio.
+     */
     fun activate(): Boolean {
-        val ble = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
-            ?: return false
         am.mode = AudioManager.MODE_IN_COMMUNICATION
-        return am.setCommunicationDevice(ble)
+        val devices = am.availableCommunicationDevices
+        val ble = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+        if (ble != null && am.setCommunicationDevice(ble)) return true
+        devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { am.setCommunicationDevice(it) }
+        return false
     }
 
     fun release() {

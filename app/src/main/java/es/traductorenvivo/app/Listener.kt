@@ -16,7 +16,8 @@ import android.speech.SpeechRecognizer
  * Escucha continua de un lado con el reconocedor en el dispositivo (sin conexión), alimentado con el audio de
  * [MicStream]. Usa una sesión segmentada: cada frase llega por [onText] y la sesión sigue hasta que se para. Si el
  * reconocedor cierra la sesión (silencio largo, error recuperable, o no admite sesiones segmentadas y devuelve un
- * resultado normal), se vuelve a abrir sola mientras siga activa.
+ * resultado normal), se abre otra sola mientras siga activa. El micro no se para entre sesiones: lo dicho mientras
+ * tanto espera en [MicStream] y se reconoce en la sesión siguiente.
  *
  * Todo se llama desde el hilo principal (lo exige [SpeechRecognizer]).
  */
@@ -31,53 +32,60 @@ class Listener(
     private var recognizer: SpeechRecognizer? = null
     private var mic: MicStream? = null
     private var lang: Lang? = null
-    private var device: AudioDeviceInfo? = null
-    private var fromHeadset = false
     private var active = false
+    private var warnedNotSegmented = false
 
     var muted: Boolean
         get() = mic?.muted ?: false
         set(value) { mic?.muted = value }
 
-    fun start(lang: Lang, device: AudioDeviceInfo?, fromHeadset: Boolean) {
+    /** Segundos de audio pendientes de reconocer (cuánto se va retrasando). */
+    val backlogSeconds: Float get() = mic?.backlogSeconds ?: 0f
+
+    fun start(lang: Lang, device: AudioDeviceInfo?, fromHeadset: Boolean, echoCancel: Boolean) {
         stop()
         this.lang = lang
-        this.device = device
-        this.fromHeadset = fromHeadset
         errorsInARow = 0
         active = true
+        val m = MicStream(device, fromHeadset, echoCancel)
+        val routed = m.start()
+        mic = m
+        log("Escuchando ${lang.label} por ${routed?.productName ?: "?"} (tipo ${routed?.type ?: "?"})")
         openSession()
     }
 
     fun stop() {
         active = false
         closeSession()
+        mic?.stop()
+        mic = null
     }
 
     private fun openSession() {
         val lang = lang ?: return
+        val m = mic ?: return
         val rec = recognizer ?: createRecognizer(context)?.also {
             it.setRecognitionListener(callbacks)
             recognizer = it
         }
         if (rec == null) {
             log("No hay ningún reconocedor de voz disponible")
-            active = false
+            stop()
             onStopped()
             return
         }
-        val m = MicStream(device, fromHeadset)
-        val routed = m.start()
-        mic = m
-        log("Escuchando ${lang.label} por ${routed?.productName ?: "?"} (tipo ${routed?.type ?: "?"})")
+        val source = m.newSession()
         rec.startListening(intentFor(lang).apply {
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, m.readSide)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, MicStream.SAMPLE_RATE)
             putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         })
+        // El reconocedor ya tiene su copia; si guardáramos la nuestra, la tubería nunca daría error al cerrarse la
+        // sesión y el escritor de MicStream se quedaría bloqueado
+        source.close()
     }
 
     private fun closeSession() {
@@ -86,17 +94,14 @@ class Listener(
             destroy()
         }
         recognizer = null
-        mic?.stop()
-        mic = null
+        mic?.endSession()
     }
 
     private fun reopen() {
-        val wasMuted = muted
         closeSession()
         if (!active) return
         try {
             openSession()
-            muted = wasMuted
         } catch (e: Exception) {
             log("No se pudo seguir escuchando: $e")
             stop()
@@ -121,6 +126,10 @@ class Listener(
         override fun onEndOfSegmentedSession() = reopen()
 
         override fun onResults(results: Bundle?) {
+            if (!warnedNotSegmented) {
+                warnedNotSegmented = true
+                log("El reconocedor cierra la sesión tras cada frase: se reabre sola sin perder audio")
+            }
             deliver(firstResult(results))
             reopen()
         }

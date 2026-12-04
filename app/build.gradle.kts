@@ -12,8 +12,8 @@ android {
         // Android 15: reconocedor en el dispositivo con audio propio y LE Audio maduros
         minSdk = 35
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.0"
+        versionCode = 5
+        versionName = "0.3.0"
 
         // Solo móviles de 64 bits (todos los de Android 15+): la librería nativa de ML Kit para el resto de
         // arquitecturas triplica el tamaño de la APK

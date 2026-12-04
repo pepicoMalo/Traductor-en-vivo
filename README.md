@@ -21,7 +21,10 @@ conexión y traduce ML Kit.
 2. Conecta los auriculares LE Audio.
 3. Cada apartado (Móvil y Auriculares) tiene su selector de idioma y su botón, que dice el idioma que escucha. Toca
    **Habla el móvil (…)** o **Hablan los auriculares (…)**. El turno se mantiene frase tras frase hasta tocar el otro botón o
-   **Parar**. Mientras suena la traducción, el micrófono se silencia (para que no se escuche a sí mismo).
+   **Parar**. La escucha no se corta nunca durante el turno, ni mientras suena la traducción: un discurso seguido se
+   traduce entero, con algo de retraso (si el retraso pasa de 2 s, la línea de estado lo dice). Si las traducciones se
+   acumulan, la voz acelera hasta 1,8 veces. Sin auriculares, el cancelador de eco del sistema evita que el micro
+   recoja la voz traducida (solo si el móvil no lo tiene, el micro se silencia mientras suena).
 
 **Añadir idiomas** enseña todos los idiomas posibles (✓ = reconocimiento ya instalado); los que se marcan salen en los
 dos selectores y los nuevos se preparan solos.
@@ -38,8 +41,12 @@ por un fallo, al volver a abrirla el registro enseña la traza.
 
 - `Listener.kt`: reconocedor de voz **en el dispositivo** (`SpeechRecognizer.createOnDeviceSpeechRecognizer`) o, si el
   sistema no lo ofrece, el reconocedor por defecto con `EXTRA_PREFER_OFFLINE` (sin conexión si el idioma está
-  descargado); el registro dice cuál usa. Trabaja en una sesión segmentada; el audio no lo coge él, se lo pasa `MicStream.kt` por `EXTRA_AUDIO_SOURCE` desde el micrófono
-  elegido. Si la sesión se cierra (silencio, error recuperable), se vuelve a abrir sola; tras 5 errores seguidos se para.
+  descargado); el registro dice cuál usa. Trabaja en una sesión segmentada; el audio no lo coge él, se lo pasa
+  `MicStream.kt` por `EXTRA_AUDIO_SOURCE` desde el micrófono elegido. Si la sesión se cierra (silencio, error
+  recuperable), se vuelve a abrir sola; tras 5 errores seguidos se para.
+- `MicStream.kt`: el micro graba sin parar todo el turno; un hilo encola el audio y otro lo entrega a la sesión actual
+  del reconocedor. Lo que se dice mientras una sesión se cierra y se abre la siguiente espera en la cola (hasta 60 s) y
+  se reconoce después: se retrasa, pero no se pierde.
 - `Translators.kt`: traducción con Google ML Kit (modelos locales).
 - `Speaker.kt`: TextToSpeech sintetiza a un fichero y un `MediaPlayer` lo reproduce en el dispositivo elegido (TTS no
   deja elegir la salida). Usa una voz que no necesite red.

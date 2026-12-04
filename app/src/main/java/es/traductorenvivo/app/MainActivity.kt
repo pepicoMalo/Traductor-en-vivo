@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -83,8 +84,12 @@ class MainActivity : Activity() {
         bigScroll = findViewById(R.id.bigScroll)
 
         routes = AudioRoutes(getSystemService(AudioManager::class.java))
-        listener = Listener(this, ::onHeard, { status.text = it }, ::log, { setTurn(null) })
-        speaker = Speaker(this, { busy -> listener.muted = busy }, ::log)
+        listener = Listener(this, ::onHeard, ::onPartial, ::log, { setTurn(null) })
+        // El micro solo se silencia mientras habla la voz si el eco es inevitable: micro y altavoz del mismo móvil y
+        // sin cancelador de eco. Si no, sigue escuchando para no perder nada de lo que se dice.
+        speaker = Speaker(this, { busy ->
+            listener.muted = busy && !withHeadset && !AcousticEchoCanceler.isAvailable()
+        }, ::log)
 
         loadEnabled()
         setupSpinners()
@@ -250,11 +255,14 @@ class MainActivity : Activity() {
         setTurn(side)
         try {
             when (side) {
-                Side.PHONE -> listener.start(phoneLang, routes.phoneMic, fromHeadset = false)
+                Side.PHONE -> listener.start(
+                    phoneLang, routes.phoneMic, fromHeadset = false, echoCancel = !withHeadset,
+                )
                 Side.HEADSET -> listener.start(
                     headsetLang,
                     if (withHeadset) routes.headsetMic else routes.phoneMic,
                     fromHeadset = withHeadset,
+                    echoCancel = !withHeadset,
                 )
             }
         } catch (e: Exception) {
@@ -289,10 +297,17 @@ class MainActivity : Activity() {
             when {
                 muted -> {}
                 side == Side.PHONE ->
-                    speaker.speak(translated, to, if (withHeadset) routes.headsetOut else routes.phoneSpeaker, withHeadset)
-                else -> speaker.speak(translated, to, routes.phoneSpeaker, toHeadset = false)
+                    speaker.speak(translated, to, if (withHeadset) routes.headsetOut else routes.phoneSpeaker, voiceComm = true)
+                // Con auriculares, el altavoz del móvil va como multimedia (en modo llamada iría a los auriculares);
+                // sin ellos, como llamada para que el cancelador de eco lo quite del micro
+                else -> speaker.speak(translated, to, routes.phoneSpeaker, voiceComm = !withHeadset)
             }
         }
+    }
+
+    private fun onPartial(text: String) {
+        val delay = listener.backlogSeconds
+        status.text = if (delay >= 2f) "$text  (retraso ${delay.toInt()} s)" else text
     }
 
     private fun setTurn(side: Side?) {
